@@ -23,6 +23,19 @@ const auth = getAuth(app);
 
 const googleProvider = new GoogleAuthProvider();
 
+/**
+ * 整頁跳轉專用的 Auth 實例：authDomain 設為本站網域（/__/auth 由 next.config.ts 代理到 firebaseapp.com）。
+ * authDomain 若與本站不同網域，瀏覽器分區儲存會讓 getRedirectResult() 拿不到結果，登入後又回到登入頁。
+ * 彈窗登入沿用預設實例，不受影響。
+ */
+function getRedirectAuth() {
+    const name = "redirect-auth";
+    const existing = getApps().find((a) => a.name === name);
+    const redirectApp =
+        existing ?? initializeApp({ ...firebaseConfig, authDomain: window.location.host }, name);
+    return getAuth(redirectApp);
+}
+
 // 彈窗被擋或環境不支援彈窗時，改走整頁跳轉登入
 const POPUP_FALLBACK_CODES = new Set([
     "auth/popup-blocked",
@@ -43,7 +56,7 @@ export async function signInWithGoogle(): Promise<User | null> {
     } catch (err: unknown) {
         const code = (err as { code?: string }).code;
         if (code && POPUP_FALLBACK_CODES.has(code)) {
-            await signInWithRedirect(auth, googleProvider);
+            await signInWithRedirect(getRedirectAuth(), googleProvider);
             return null;
         }
         throw err;
@@ -56,7 +69,7 @@ export async function signInWithGoogle(): Promise<User | null> {
  * @returns 登入成功的使用者；非跳轉回來的一般載入回傳 null。
  */
 export async function completeRedirectSignIn(): Promise<User | null> {
-    const result = await getRedirectResult(auth);
+    const result = await getRedirectResult(getRedirectAuth());
     if (!result) return null;
     return createSession(result.user);
 }
@@ -83,7 +96,7 @@ async function createSession(user: User): Promise<User> {
 
 export async function signOut() {
     await fetch("/api/auth/session", { method: "DELETE" });
-    await firebaseSignOut(auth);
+    await Promise.all([firebaseSignOut(auth), firebaseSignOut(getRedirectAuth())]);
 }
 
 export { auth };

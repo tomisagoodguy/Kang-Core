@@ -5,7 +5,7 @@
 //
 // 每次調整快取邏輯務必更新 CACHE_VERSION：檔案內容變動會讓瀏覽器偵測到新 SW 版本，
 // 觸發 install → activate，並在 activate 時清掉舊版本快取。
-const CACHE_VERSION = "v1";
+const CACHE_VERSION = "v2";
 const CACHE_NAME = `kang-core-${CACHE_VERSION}`;
 const OFFLINE_URL = "/offline.html";
 
@@ -48,6 +48,7 @@ self.addEventListener("fetch", (event) => {
     const url = new URL(request.url);
     if (url.origin !== self.location.origin) return; // 外部資源（Firebase/Gemini 等）不攔截
     if (url.pathname.startsWith("/api/")) return; // API 一律走網路，不快取
+    if (url.pathname.startsWith("/__/")) return; // Firebase Auth 代理路徑，不快取
 
     // 頁面導覽：network-first，離線時退回快取頁面或 offline.html
     if (request.mode === "navigate") {

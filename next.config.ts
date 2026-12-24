@@ -25,12 +25,31 @@ const securityHeaders = [
     },
 ];
 
+// Firebase Auth 跳轉登入的 handler/iframe 由本站代理（同網域才不會被瀏覽器分區儲存擋掉登入結果），
+// 它們要被本站頁面嵌入，故排除 X-Frame-Options DENY / frame-ancestors 'none'，只套用基本標頭
+const FIREBASE_AUTH_DOMAIN = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || "kang-core.firebaseapp.com";
+const authProxyHeaders = securityHeaders.filter(
+    (h) => h.key !== "X-Frame-Options" && h.key !== "Content-Security-Policy"
+);
+
 const nextConfig: NextConfig = {
     async headers() {
         return [
             {
-                source: "/(.*)",
+                source: "/((?!__/auth/).*)",
                 headers: securityHeaders,
+            },
+            {
+                source: "/__/auth/:path*",
+                headers: authProxyHeaders,
+            },
+        ];
+    },
+    async rewrites() {
+        return [
+            {
+                source: "/__/auth/:path*",
+                destination: `https://${FIREBASE_AUTH_DOMAIN}/__/auth/:path*`,
             },
         ];
     },
