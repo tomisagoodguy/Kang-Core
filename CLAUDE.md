@@ -172,6 +172,7 @@ LINE Bot 接收到訊息後，`message.service.ts` 依序執行：
 ### 資產總覽與投資績效（/assets）
 
 - **淨值計算單一事實來源**：`src/services/netWorth.service.ts`（`NetWorthService`）＝現金 + 持股市值（美股即時匯率換算）− 貸款餘額。`/api/net-worth`（手動快照）與 `/api/cron/net-worth-snapshot`（月初自動快照）都走這裡，勿另寫計算邏輯。
+- **貸款每月扣款**（`cron/recurring`，扣款日 00:05 台灣時間）：**整筆月付（本金 + 利息）寫入 `accounting`（`tag="Loan"`）當支出**（使用者決定：反映實際現金流出），同時以本金攤還減少 `loans.remainingPrincipal`。淨值的現金來自 `cash_accounts`，不受這筆記帳影響。
 - **XIRR 年化報酬**：`GET /api/holdings/performance` 以 `investment_transactions` 買賣現金流 + 今日市值求解（二分法）。美股歷史交易以**目前**匯率換算（近似值）；交易未滿 30 天不提供（年化會爆炸）。
 - **儲蓄率與 FIRE**：`/assets` 前端由 `/api/dashboard/cashflow` 近 12 月資料計算儲蓄率（只計有資料的月份），`FireCalculator`（`src/components/FireCalculator.tsx`）自動帶入平均月支出／月儲蓄／目前淨值，純前端試算不落地。
 - **CAGR 複利試算**：`GET /api/market/cagr`（需登入）查詢 Yahoo Finance chart API 算歷史年化報酬率，**務必用 `indicators.adjclose`，不能用 `indicators.quote[0].close`**——close 未還原減資/分割（例：0050 2025 年拆分），算出來的 CAGR 會嚴重失真。`CagrCalculator.tsx` 顯示於 `/assets` 頁，查詢結果自動帶入下方複利試算的年化報酬率輸入框。

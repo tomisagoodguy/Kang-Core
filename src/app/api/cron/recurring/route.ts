@@ -101,7 +101,7 @@ export async function GET(req: Request) {
                 }
             }
 
-            // 貸款每月扣款：等額本息，只有利息寫入 accounting 當支出，本金攤還只減少貸款餘額
+            // 貸款每月扣款：等額本息，整筆月付寫入 accounting 當支出，同時以本金攤還減少貸款餘額
             const loansSnap = await db.collection("loans")
                 .where("userId", "==", userId)
                 .where("status", "==", "active")
@@ -132,12 +132,14 @@ export async function GET(req: Request) {
                     isLastInstallment
                 );
 
-                if (interestPortion > 0) {
+                // 整筆月付（本金 + 利息）都記為支出，反映實際從帳戶扣走的金額；末期本金可能小於一般月付
+                const paymentAmount = interestPortion + principalPortion;
+                if (paymentAmount > 0) {
                     const entry: AccountingEntry = {
                         userId,
-                        amount: interestPortion,
+                        amount: paymentAmount,
                         tag: "Loan",
-                        description: `${name} 利息 [貸款]`,
+                        description: `${name} 月付 [貸款]（本金 $${principalPortion.toLocaleString()} + 利息 $${interestPortion.toLocaleString()}）`,
                         date: todayStr,
                         source: "system",
                         originalText: `System: loan ${doc.id}`,
@@ -153,7 +155,7 @@ export async function GET(req: Request) {
                     ...(isLastInstallment ? { status: "settled" } : {}),
                 });
 
-                triggeredList.push(`- $${interestPortion} [Loan] ${name} 利息（本金 -$${principalPortion}）`);
+                triggeredList.push(`- $${paymentAmount.toLocaleString()} [Loan] ${name} 月付（本金 $${principalPortion.toLocaleString()} + 利息 $${interestPortion.toLocaleString()}）`);
             }
 
             // 有觸發才推播給當前用戶
