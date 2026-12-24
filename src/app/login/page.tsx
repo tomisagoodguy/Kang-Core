@@ -1,33 +1,72 @@
 "use client";
 
-import { signInWithGoogle } from "@/lib/firebase/auth";
+import { completeRedirectSignIn, signInWithGoogle } from "@/lib/firebase/auth";
 import { useSearchParams } from "next/navigation";
-import { useState, Suspense } from "react";
+import { useState, useEffect, Suspense } from "react";
+
+// App 內建瀏覽器（WebView）會擋彈窗，Google 也拒絕在 WebView 內 OAuth（disallowed_useragent）
+const IN_APP_BROWSER_RE = /\bLine\/|FBAN|FBAV|Instagram|MicroMessenger/i;
+
+function toErrorMessage(err: unknown): string | null {
+    const e = err as { message?: string; code?: string };
+    if (e.code === "auth/popup-closed-by-user" || e.code === "auth/cancelled-popup-request") {
+        return null; // 使用者自行關閉彈窗，不顯示錯誤
+    }
+    if (e.message?.includes("未授權")) return "此帳號未被授權，請聯繫管理員。";
+    return e.message || "登入失敗，請稍後再試。";
+}
 
 function LoginForm() {
     const searchParams = useSearchParams();
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [inAppBrowser, setInAppBrowser] = useState(false);
+
+    const goToRedirect = () => {
+        // 硬導向：確保瀏覽器帶著剛設定的 session cookie 重新向伺服器請求，
+        // 避免 router.push 軟導向時 proxy 讀不到新 cookie 而被踢回登入頁
+        window.location.assign(searchParams.get("redirect") || "/");
+    };
+
+    useEffect(() => {
+        const ua = navigator.userAgent;
+        if (IN_APP_BROWSER_RE.test(ua)) {
+            setInAppBrowser(true);
+            // LINE 支援 openExternalBrowser=1 參數，自動改用外部瀏覽器開啟
+            if (/\bLine\//i.test(ua)) {
+                const url = new URL(window.location.href);
+                if (!url.searchParams.has("openExternalBrowser")) {
+                    url.searchParams.set("openExternalBrowser", "1");
+                    window.location.replace(url.toString());
+                    return;
+                }
+            }
+            setLoading(false);
+            return;
+        }
+
+        // 從 Google 整頁跳轉登入回來時，接手建立 Session
+        completeRedirectSignIn()
+            .then((user) => {
+                if (user) goToRedirect();
+                else setLoading(false);
+            })
+            .catch((err: unknown) => {
+                setError(toErrorMessage(err));
+                setLoading(false);
+            });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const handleLogin = async () => {
         setLoading(true);
         setError(null);
         try {
-            await signInWithGoogle();
-            const redirect = searchParams.get("redirect") || "/";
-            // 硬導向：確保瀏覽器帶著剛設定的 session cookie 重新向伺服器請求，
-            // 避免 router.push 軟導向時 proxy 讀不到新 cookie 而被踢回登入頁
-            window.location.assign(redirect);
+            const user = await signInWithGoogle();
+            if (user) goToRedirect();
+            // user 為 null：已改走整頁跳轉，頁面即將離開，維持 loading
         } catch (err: unknown) {
-            const e = err as { message?: string; code?: string };
-            if (e.code === "auth/popup-closed-by-user") {
-                setError(null); // 使用者關閉彈窗，不顯示錯誤
-            } else if (e.message?.includes("未授權")) {
-                setError("此帳號未被授權，請聯繫管理員。");
-            } else {
-                setError(e.message || "登入失敗，請稍後再試。");
-            }
-        } finally {
+            setError(toErrorMessage(err));
             setLoading(false);
         }
     };
@@ -40,6 +79,11 @@ function LoginForm() {
                 <p className="login-subtitle">AI 個人助理儀表板</p>
 
                 {error && <div className="login-error">{error}</div>}
+                {inAppBrowser && (
+                    <div className="login-error">
+                        目前在 App 內建瀏覽器，Google 不允許在這裡登入。請點右上角選單，選「用瀏覽器開啟」（Safari / Chrome）。
+                    </div>
+                )}
 
                 <button
                     className="login-btn"

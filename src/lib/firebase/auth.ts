@@ -3,7 +3,10 @@ import {
     getAuth,
     GoogleAuthProvider,
     signInWithPopup,
+    signInWithRedirect,
+    getRedirectResult,
     signOut as firebaseSignOut,
+    type User,
 } from "firebase/auth";
 
 const firebaseConfig = {
@@ -20,9 +23,46 @@ const auth = getAuth(app);
 
 const googleProvider = new GoogleAuthProvider();
 
-export async function signInWithGoogle() {
-    const result = await signInWithPopup(auth, googleProvider);
-    const idToken = await result.user.getIdToken();
+// 彈窗被擋或環境不支援彈窗時，改走整頁跳轉登入
+const POPUP_FALLBACK_CODES = new Set([
+    "auth/popup-blocked",
+    "auth/operation-not-supported-in-this-environment",
+    "auth/web-storage-unsupported",
+]);
+
+/**
+ * Google 登入：優先彈窗，被擋時改整頁跳轉。
+ *
+ * @returns 登入成功的使用者；改走跳轉時回傳 null（頁面即將離開，回來後由
+ *   `completeRedirectSignIn()` 接手建立 Session）。
+ */
+export async function signInWithGoogle(): Promise<User | null> {
+    try {
+        const result = await signInWithPopup(auth, googleProvider);
+        return await createSession(result.user);
+    } catch (err: unknown) {
+        const code = (err as { code?: string }).code;
+        if (code && POPUP_FALLBACK_CODES.has(code)) {
+            await signInWithRedirect(auth, googleProvider);
+            return null;
+        }
+        throw err;
+    }
+}
+
+/**
+ * 跳轉登入回到本頁後呼叫：取回登入結果並建立 Session。
+ *
+ * @returns 登入成功的使用者；非跳轉回來的一般載入回傳 null。
+ */
+export async function completeRedirectSignIn(): Promise<User | null> {
+    const result = await getRedirectResult(auth);
+    if (!result) return null;
+    return createSession(result.user);
+}
+
+async function createSession(user: User): Promise<User> {
+    const idToken = await user.getIdToken();
 
     // 設定 Server-side Session Cookie
     const res = await fetch("/api/auth/session", {
@@ -38,7 +78,7 @@ export async function signInWithGoogle() {
         throw new Error(data.error || "建立登入工作階段失敗");
     }
 
-    return result.user;
+    return user;
 }
 
 export async function signOut() {
