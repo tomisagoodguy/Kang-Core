@@ -4,6 +4,32 @@
  * 同時支援中文（本月）與英文 key（this_month）
  */
 
+/**
+ * 台灣現在時刻（UTC+8）的日期欄位。Vercel 執行環境是 UTC，台灣凌晨跑的 cron 直接用
+ * `new Date().getDate()` / `toISOString()` 會拿到前一天。
+ */
+export function getTaiwanToday(): {
+    dateStr: string;
+    year: number;
+    month: number;
+    dayOfMonth: number;
+    dayOfWeek: number;
+    isLastDayOfMonth: boolean;
+} {
+    const tw = new Date(Date.now() + 8 * 60 * 60 * 1000);
+    const year = tw.getUTCFullYear();
+    const month = tw.getUTCMonth() + 1;
+    const dayOfMonth = tw.getUTCDate();
+    return {
+        dateStr: tw.toISOString().slice(0, 10),
+        year,
+        month,
+        dayOfMonth,
+        dayOfWeek: tw.getUTCDay(),
+        isLastDayOfMonth: new Date(Date.UTC(year, month, 0)).getUTCDate() === dayOfMonth,
+    };
+}
+
 export interface DateRange {
     from: string;
     to: string;

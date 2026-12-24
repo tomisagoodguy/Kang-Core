@@ -4,6 +4,7 @@ import type { AccountingEntry, CreditCard, CreditCardBill } from "@/models/schem
 import { lineService } from "@/services/line.service";
 import { getAllLineUserIds } from "@/lib/userRegistry";
 import { myExpenseTWD } from "@/utils/currency";
+import { getTaiwanToday } from "@/utils/dateRange";
 
 /**
  * 信用卡帳單週期：出帳日當天自動彙整該期刷卡消費，產生 credit_card_bills 待繳帳單
@@ -21,12 +22,14 @@ export async function GET(req: Request) {
     }
 
     try {
-        const now = new Date();
-        const todayStr = now.toISOString().slice(0, 10);
-        const currentDayOfMonth = now.getDate();
-        const currentMonth = now.getMonth() + 1;
-        const currentYear = now.getFullYear();
-        const isLastDayOfMonth = new Date(currentYear, currentMonth, 0).getDate() === currentDayOfMonth;
+        // 台灣 00:10 執行，必須用台灣日期（UTC 仍是前一天）
+        const {
+            dateStr: todayStr,
+            dayOfMonth: currentDayOfMonth,
+            month: currentMonth,
+            year: currentYear,
+            isLastDayOfMonth,
+        } = getTaiwanToday();
 
         const results: Array<{ userId: string; billsCreated: number }> = [];
 

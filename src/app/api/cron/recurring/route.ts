@@ -4,6 +4,7 @@ import { AccountingEntry } from "@/models/schema";
 import { lineService } from "@/services/line.service";
 import { getAllLineUserIds } from "@/lib/userRegistry";
 import { computeInstallment } from "@/utils/loan";
+import { getTaiwanToday } from "@/utils/dateRange";
 
 /**
  * 處理定期支出與貸款每月扣款
@@ -21,14 +22,14 @@ export async function GET(req: Request) {
     }
 
     try {
-        const now = new Date();
-        const todayStr = now.toISOString().slice(0, 10); // YYYY-MM-DD
-        const currentDayOfWeek = now.getDay(); // 0-6 (Sun-Sat)
-        const currentDayOfMonth = now.getDate(); // 1-31
-        const currentMonth = now.getMonth() + 1; // 1-12
-
-        // 判斷今天是否為該月最後一天 (處理 29, 30, 31 號的邊界情況)
-        const isLastDayOfMonth = new Date(now.getFullYear(), currentMonth, 0).getDate() === currentDayOfMonth;
+        // 台灣 00:05 執行，必須用台灣日期（UTC 仍是前一天，會導致晚一天入帳且日期錯誤）
+        const {
+            dateStr: todayStr,
+            dayOfWeek: currentDayOfWeek,
+            dayOfMonth: currentDayOfMonth,
+            month: currentMonth,
+            isLastDayOfMonth,
+        } = getTaiwanToday();
 
         const results: Array<{ userId: string; triggeredCount: number }> = [];
 
