@@ -299,6 +299,20 @@ Dashboard 採 Firebase Google OAuth + Session Cookie 機制：
 
 公開路徑（不驗證）：`/login`, `/api/webhook`, `/api/auth`
 
+### Google 登入流程（`src/lib/firebase/auth.ts` + `src/app/login/page.tsx`）
+
+1. **優先彈窗**：`signInWithPopup()` 走預設 Auth 實例（`authDomain` = `kang-core.firebaseapp.com`）
+2. **彈窗被擋改整頁跳轉**：`auth/popup-blocked` 等錯誤碼 → `signInWithRedirect()`，回到 `/login` 時 `completeRedirectSignIn()`（`getRedirectResult()`）接手建 Session
+3. **跳轉用獨立 Auth 實例**（`getRedirectAuth()`，app 名 `redirect-auth`）：`authDomain` = `window.location.host`，`/__/auth/*` 由 `next.config.ts` rewrites 代理到 firebaseapp.com
+4. **App 內建瀏覽器**（LINE/FB/IG/微信）：Google 拒絕在 WebView 內 OAuth（`disallowed_useragent`）；LINE 自動加 `?openExternalBrowser=1` 改用外部瀏覽器，其他顯示提示
+
+**為何跳轉要走本站網域**：`authDomain` 與本站不同網域時，瀏覽器分區儲存（Chrome/Safari 皆然）會讓 `getRedirectResult()` **靜默回 null**——Google 登入成功、沒有錯誤訊息，但畫面一直停在登入頁。
+
+**外部設定（換網域時必做）**：
+- Google Cloud Console → 憑證 → `Web client (auto created by Google Service)`（即 Firebase「Web SDK 設定」的網路用戶端 ID）→ 已授權的重新導向 URI 加 `https://<網域>/__/auth/handler`。沒加 → `redirect_uri_mismatch`；剛加完要等數分鐘～數十分鐘生效，期間同樣報這個錯
+- Firebase Console → Authentication → 設定 → 授權網域加入該網域
+- 自訂網域或 Vercel 預覽網址（`kang-core-xxxx.vercel.app`）也要各自登記，否則跳轉登入失敗（彈窗登入不受影響）
+
 ---
 
 ## Firestore 索引
@@ -378,4 +392,7 @@ Gemini parser.ts                 → ~2s，AI 解析（消耗 API quota）
 | 忽略訊息去重機制 | 所有 Webhook 處理前須檢查 `processed_messages` |
 | 新增標籤只改 `schema.ts` | 必須同步更新上方列出的 8 個檔案 |
 | `monthly-report/route.ts` 用 `getTagEmoji()` | 該檔案有本地 hardcode emoji map，需手動同步 |
+| 只靠 `signInWithPopup()` 登入 | 彈窗被擋（`auth/popup-blocked`）要有整頁跳轉備援，見「Google 登入流程」 |
+| 跳轉登入沿用 `authDomain=*.firebaseapp.com` | 跨網域分區儲存讓登入結果遺失、無限回登入頁；跳轉一律走本站 `/__/auth` 代理 |
+| 安全標頭 `X-Frame-Options: DENY` / `frame-ancestors 'none'` 套到全站 | `/__/auth/*` 的 iframe 要被本站嵌入，`next.config.ts` 已用 `/((?!__/auth/).*)` 排除，改標頭時勿蓋掉 |
 | 修改 `next.config.ts` 安全標頭遺漏 Firebase 網域 | CSP 必須放行：`script-src` → `https://apis.google.com`（gapi，缺它 `signInWithPopup` 直接拋 `auth/internal-error`）；`connect-src`/`frame-src` → `*.firebaseapp.com`、`accounts.google.com`、`*.googleapis.com`；`style-src` → `https://fonts.googleapis.com`、`font-src` → `https://fonts.gstatic.com`（Google Fonts） |
