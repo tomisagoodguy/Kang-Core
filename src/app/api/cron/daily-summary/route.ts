@@ -89,7 +89,9 @@ export async function GET(req: Request) {
 
             const monthEntries = monthSnap.docs.map(d => d.data());
             const monthIncome = monthEntries.filter(e => e.tag === "Income").reduce((s, e) => s + myExpenseTWD(e), 0);
-            const monthExpense = monthEntries.filter(e => e.tag !== "Income").reduce((s, e) => s + myExpenseTWD(e), 0);
+            // 貸款月付每月必繳，尚未入帳也直接計入本月支出；入帳後 unrecordedLoan 為 0，不會重複計算
+            const unrecordedLoan = await getUnrecordedLoanTotal(userId, monthEntries, today);
+            const monthExpense = monthEntries.filter(e => e.tag !== "Income").reduce((s, e) => s + myExpenseTWD(e), 0) + unrecordedLoan;
             const monthBalance = monthIncome - monthExpense;
 
             // 記錄當日預測快照（供月底跟實際結果比對、校準未來預測）
@@ -138,12 +140,10 @@ export async function GET(req: Request) {
                 const tag = (e.tag as string) || "Other";
                 monthTagMap.set(tag, (monthTagMap.get(tag) || 0) + myExpenseTWD(e));
             });
-            // 貸款固定列出：尚未入帳的月付只提示金額，不計入支出，避免與 Dashboard 對不上或入帳後重複計算
-            const unrecordedLoan = await getUnrecordedLoanTotal(userId, monthEntries, today);
-            const unrecordedLoanLines = unrecordedLoan > 0
-                ? [`${getTagEmoji("Loan")} Loan: $${unrecordedLoan.toLocaleString()}（尚未入帳，未計入支出）`]
-                : [];
-            const monthTagLines = monthTagMap.size === 0 && unrecordedLoanLines.length === 0 ? [] : [
+            if (unrecordedLoan > 0) {
+                monthTagMap.set("Loan", (monthTagMap.get("Loan") || 0) + unrecordedLoan);
+            }
+            const monthTagLines = monthTagMap.size === 0 ? [] : [
                 "",
                 "🗂️ 本月各分類累計",
                 ...Array.from(monthTagMap.entries())
@@ -152,7 +152,6 @@ export async function GET(req: Request) {
                         const pct = monthExpense > 0 ? Math.round((amt / monthExpense) * 100) : 0;
                         return `${getTagEmoji(tag)} ${tag}: $${Math.round(amt).toLocaleString()}（${pct}%）`;
                     }),
-                ...unrecordedLoanLines,
             ];
 
             const trackedLines = buildTrackedKeywordLines(monthEntries, today);

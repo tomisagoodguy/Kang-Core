@@ -28,7 +28,7 @@ export function computeInstallment(
 }
 
 /**
- * 計算本月尚未入帳的貸款月付總額（供每日摘要顯示，不計入支出）。
+ * 計算本月尚未入帳的貸款月付總額（供每日摘要計入本月支出）。
  * 已由 cron 扣款（lastTriggeredAt 落在本月），或已手動記一筆說明含貸款名稱的 Loan 記帳，都視為已入帳。
  * @param month - YYYY-MM
  */
