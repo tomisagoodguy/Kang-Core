@@ -53,3 +53,6 @@ openspec/.vector-search.db*
 
 # Playwright MCP 瀏覽器測試紀錄
 .playwright-mcp/
+
+# CodeGraph 本機索引
+.codegraph/

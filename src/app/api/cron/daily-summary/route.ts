@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/firebase/admin";
+import type { Loan } from "@/models/schema";
 import { lineService } from "@/services/line.service";
 import { getTagEmoji } from "@/utils/tagEmoji";
 import { getAllLineUserIds } from "@/lib/userRegistry";
 import { myExpenseTWD } from "@/utils/currency";
 import { calculateMonthlyForecast } from "@/utils/forecast";
+import { sumUnrecordedLoanPayments } from "@/utils/loan";
 import { DEFAULT_TRACKED_KEYWORD, matchesKeyword } from "@/utils/keywordMatch";
 
 /**
@@ -24,6 +26,20 @@ function buildTrackedKeywordLines(monthEntries: FirebaseFirestore.DocumentData[]
         `💕 本月${DEFAULT_TRACKED_KEYWORD}累計: $${sum(hits).toLocaleString()}（${hits.length} 筆）`,
         ...(todayHits.length > 0 ? [`今日${DEFAULT_TRACKED_KEYWORD}: $${sum(todayHits).toLocaleString()}`] : []),
     ];
+}
+
+/**
+ * 本月尚未入帳的貸款月付總額。查詢失敗時記錄錯誤並回傳 0，不影響整份摘要推播。
+ */
+async function getUnrecordedLoanTotal(userId: string, monthEntries: FirebaseFirestore.DocumentData[], today: string): Promise<number> {
+    try {
+        const snap = await db.collection("loans").where("userId", "==", userId).where("status", "==", "active").get();
+        const loans = snap.docs.map((d) => d.data() as Loan);
+        return sumUnrecordedLoanPayments(loans, monthEntries, today.slice(0, 7));
+    } catch (err) {
+        console.error(`[daily-summary] loan query failed for user ${userId}:`, err);
+        return 0;
+    }
 }
 
 /**
@@ -122,7 +138,12 @@ export async function GET(req: Request) {
                 const tag = (e.tag as string) || "Other";
                 monthTagMap.set(tag, (monthTagMap.get(tag) || 0) + myExpenseTWD(e));
             });
-            const monthTagLines = monthTagMap.size === 0 ? [] : [
+            // 貸款固定列出：尚未入帳的月付只提示金額，不計入支出，避免與 Dashboard 對不上或入帳後重複計算
+            const unrecordedLoan = await getUnrecordedLoanTotal(userId, monthEntries, today);
+            const unrecordedLoanLines = unrecordedLoan > 0
+                ? [`${getTagEmoji("Loan")} Loan: $${unrecordedLoan.toLocaleString()}（尚未入帳，未計入支出）`]
+                : [];
+            const monthTagLines = monthTagMap.size === 0 && unrecordedLoanLines.length === 0 ? [] : [
                 "",
                 "🗂️ 本月各分類累計",
                 ...Array.from(monthTagMap.entries())
@@ -131,6 +152,7 @@ export async function GET(req: Request) {
                         const pct = monthExpense > 0 ? Math.round((amt / monthExpense) * 100) : 0;
                         return `${getTagEmoji(tag)} ${tag}: $${Math.round(amt).toLocaleString()}（${pct}%）`;
                     }),
+                ...unrecordedLoanLines,
             ];
 
             const trackedLines = buildTrackedKeywordLines(monthEntries, today);

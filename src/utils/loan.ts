@@ -26,3 +26,23 @@ export function computeInstallment(
         : Math.min(monthlyPayment - interestPortion, remainingPrincipal);
     return { interestPortion, principalPortion };
 }
+
+/**
+ * 計算本月尚未入帳的貸款月付總額（供每日摘要顯示，不計入支出）。
+ * 已由 cron 扣款（lastTriggeredAt 落在本月），或已手動記一筆說明含貸款名稱的 Loan 記帳，都視為已入帳。
+ * @param month - YYYY-MM
+ */
+export function sumUnrecordedLoanPayments(
+    loans: Array<{ name: string; annualRate: number; monthlyPayment: number; remainingPrincipal: number; paidInstallments: number; termMonths: number; lastTriggeredAt?: string }>,
+    monthEntries: Array<{ tag?: string; description?: string }>,
+    month: string
+): number {
+    return loans
+        .filter((l) => !l.lastTriggeredAt?.startsWith(month))
+        .filter((l) => !monthEntries.some((e) => e.tag === "Loan" && e.description?.includes(l.name)))
+        .reduce((total, l) => {
+            const isLastInstallment = l.paidInstallments + 1 >= l.termMonths;
+            const { interestPortion, principalPortion } = computeInstallment(l.remainingPrincipal, l.annualRate, l.monthlyPayment, isLastInstallment);
+            return total + interestPortion + principalPortion;
+        }, 0);
+}
