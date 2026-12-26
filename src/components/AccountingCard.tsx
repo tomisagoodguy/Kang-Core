@@ -120,7 +120,8 @@ export function AccountingCard({ entry }: AccountingCardProps) {
                         <span className={amountClass} style={{ fontSize: "1.125rem", fontWeight: 700 }}>{formattedAmount}</span>
                         {twdSub && <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>{twdSub}</span>}
                     </div>
-                    <div className="card-actions">
+                    {/* 待入帳貸款是虛擬項目，不可編輯／刪除 */}
+                    <div className="card-actions" style={entry.pendingLoanName ? { visibility: "hidden" } : undefined}>
                         <button className="card-action-btn" aria-label="Edit Entry" onClick={() => setEditOpen(true)} style={{ padding: "6px" }}>
                             <Pencil size={14} />
                         </button>

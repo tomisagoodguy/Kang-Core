@@ -10,6 +10,7 @@ import { KeywordSpendCard } from "@/components/charts/KeywordSpendCard";
 import { SpendingHeatmap } from "@/components/charts/SpendingHeatmap";
 import { ALL_TAGS } from "@/utils/constants";
 import { myExpenseTWD } from "@/utils/currency";
+import { isLoanPaymentEntry } from "@/utils/loan";
 import { calculateMonthlyForecast } from "@/utils/forecast";
 import type { AccountingEntryView, CustomTag, Budget, RecurringExpenseView } from "@/models/schema";
 import { AccountingCalendarView } from "@/components/AccountingCalendarView";
@@ -79,6 +80,17 @@ export default function AccountingPage() {
         };
         fetchData();
     }, []);
+
+    /** 加入新記帳；若剛好補記了某筆待入帳的貸款月付，同步移除該虛擬項目，避免重複計算 */
+    const addEntries = (added: AccountingEntryView[]) => {
+        setEntries((prev) => [
+            ...added,
+            ...prev.filter((p) => !p.pendingLoanName || !added.some((a) =>
+                a.date?.slice(0, 7) === p.date?.slice(0, 7)
+                && isLoanPaymentEntry(a, { name: p.pendingLoanName!, amount: p.amount })
+            )),
+        ]);
+    };
 
     const filtered = entries.filter((e) => {
         const tagMatch = selectedTag === "all" || e.tag === selectedTag;
@@ -310,14 +322,14 @@ export default function AccountingPage() {
             <AddEntryModal
                 isOpen={isAddOpen}
                 onClose={() => setIsAddOpen(false)}
-                onCreated={(entry) => setEntries((prev) => [entry, ...prev])}
+                onCreated={(entry) => addEntries([entry])}
                 customTags={customTags}
             />
 
             <BatchAddEntryModal
                 isOpen={isBatchAddOpen}
                 onClose={() => setIsBatchAddOpen(false)}
-                onCreated={(newEntries) => setEntries((prev) => [...newEntries, ...prev])}
+                onCreated={addEntries}
             />
 
             {/* 月份選擇器 */}

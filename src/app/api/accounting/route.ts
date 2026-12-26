@@ -6,6 +6,8 @@ import { TagEnum, PaymentMethodEnum, SettlementSchema } from "@/models/schema";
 import type { AccountingEntryView } from "@/models/schema";
 import { getSessionUserId } from "@/lib/auth/getSessionUserId";
 import { computeCurrencyFields } from "@/utils/currency";
+import { getPendingLoanEntries } from "@/services/pendingLoan.service";
+import { getTaiwanToday } from "@/utils/dateRange";
 import { TravelModeService } from "@/services/travelMode.service";
 import { ClassificationEngine } from "@/services/classificationEngine";
 
@@ -29,9 +31,7 @@ export async function GET(request: NextRequest) {
             .where("date", ">=", dateFloor)
             .get();
 
-        // tag 過濾在 JS 端做：再加一個等值條件就需要複合索引（本專案索引未部署）
-        const entries: AccountingEntryView[] = snapshot.docs
-            .filter((doc) => !tag || tag === "all" || doc.data().tag === tag)
+        const recorded = snapshot.docs
             .map((doc) => {
                 const data = doc.data();
                 return {
@@ -42,7 +42,18 @@ export async function GET(request: NextRequest) {
                             ? data.createdAt.toDate().toISOString()
                             : data.createdAt ?? null,
                 } as AccountingEntryView;
-            })
+            });
+
+        // 尚未入帳的貸款月付以虛擬記帳併入（唯讀）。dateFloor 當月資料不完整，從次月起算才不會誤判
+        const [floorYear, floorMonth] = dateFloor.split("-").map(Number);
+        const firstFullMonth = new Date(Date.UTC(floorYear, floorMonth, 1)).toISOString().slice(0, 7);
+        const pendingLoans: AccountingEntryView[] = await getPendingLoanEntries(
+            userId, recorded, firstFullMonth, getTaiwanToday().dateStr.slice(0, 7),
+        );
+
+        // tag 過濾在 JS 端做：再加一個等值條件就需要複合索引（本專案索引未部署）
+        const entries = [...recorded, ...pendingLoans]
+            .filter((e) => !tag || tag === "all" || e.tag === tag)
             .sort((a, b) => {
                 const dateCmp = (b.date ?? "").localeCompare(a.date ?? "");
                 if (dateCmp !== 0) return dateCmp;

@@ -431,6 +431,8 @@ export type AccountingEntryView = Omit<AccountingEntry, "id" | "createdAt" | "ta
     tag: string;
     createdAt?: string;
     imageUrl?: string;
+    /** 有值代表尚未入帳的貸款月付（統計用虛擬記帳），不可編輯／刪除 */
+    pendingLoanName?: string;
 };
 
 /** 前端接收的存檔資料 */

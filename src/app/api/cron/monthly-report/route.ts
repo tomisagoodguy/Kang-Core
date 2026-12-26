@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/firebase/admin";
 import { lineService } from "@/services/line.service";
 import { generateFinancialInsights } from "@/services/insights";
+import { getPendingLoanEntries } from "@/services/pendingLoan.service";
 import { getAllLineUserIds } from "@/lib/userRegistry";
 import { myExpenseTWD } from "@/utils/currency";
 import { updateBiasMultiplier } from "@/utils/forecast";
@@ -54,7 +55,10 @@ export async function GET(req: Request) {
                 .where("date", "<=", to)
                 .get();
 
-            const allEntries = snap.docs.map((d) => d.data());
+            // 尚未入帳的貸款月付也計入該月支出（與每日摘要、記帳頁一致）
+            const recordedEntries = snap.docs.map((d) => d.data());
+            const pendingLoans = await getPendingLoanEntries(userId, recordedEntries, from.slice(0, 7), from.slice(0, 7));
+            const allEntries: FirebaseFirestore.DocumentData[] = [...recordedEntries, ...pendingLoans];
             const entries = allEntries.filter((e) => e.tag !== "Income");
             const total = entries.reduce((s, e) => s + myExpenseTWD(e), 0);
 
@@ -66,9 +70,12 @@ export async function GET(req: Request) {
                 .where("date", "<=", prevTo)
                 .get();
 
-            const prevTotal = prevSnap.docs
-                .filter((d) => d.data().tag !== "Income")
-                .reduce((s, d) => s + myExpenseTWD(d.data()), 0);
+            const prevRecorded = prevSnap.docs.map((d) => d.data());
+            const prevPendingLoans = await getPendingLoanEntries(userId, prevRecorded, prevFrom.slice(0, 7), prevFrom.slice(0, 7));
+            const prevEntries: FirebaseFirestore.DocumentData[] = [...prevRecorded, ...prevPendingLoans];
+            const prevTotal = prevEntries
+                .filter((e) => e.tag !== "Income")
+                .reduce((s, e) => s + myExpenseTWD(e), 0);
 
             // 月增減
             let comparison = "";

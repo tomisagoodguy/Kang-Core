@@ -167,10 +167,11 @@ export function AccountingRow({ entry }: AccountingRowProps) {
                     )}
                 </div>
 
-                {/* Actions (hover only) */}
+                {/* Actions (hover only)；待入帳貸款是虛擬項目，保留版位但不可操作 */}
                 <div style={{
                     display: "flex",
                     gap: "4px",
+                    visibility: entry.pendingLoanName ? "hidden" : "visible",
                     opacity: hovered ? 1 : 0,
                     transition: "opacity 0.15s",
                     flexShrink: 0,

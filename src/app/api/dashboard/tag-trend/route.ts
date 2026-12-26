@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/firebase/admin";
 import { getSessionUserId } from "@/lib/auth/getSessionUserId";
+import { getPendingLoanEntries } from "@/services/pendingLoan.service";
 import { myExpenseTWD } from "@/utils/currency";
 import type { AccountingEntry } from "@/models/schema";
 import { extractFrequentTerms, matchesKeyword } from "@/utils/keywordMatch";
@@ -44,8 +45,10 @@ export async function GET(request: Request) {
         const subTagTotals: Record<string, number> = {};
         const expenseEntries: AccountingEntry[] = [];
 
-        snapshot.docs.forEach((doc) => {
-            const entry = doc.data() as AccountingEntry;
+        const recorded = snapshot.docs.map((doc) => doc.data() as AccountingEntry);
+        const pendingLoans = await getPendingLoanEntries(userId, recorded, monthKeys[0], monthKeys[monthKeys.length - 1]);
+
+        [...recorded, ...pendingLoans].forEach((entry: AccountingEntry) => {
             if (entry.tag === "Income") return;
             const monthKey = entry.date.slice(0, 7);
             const tags = tagBuckets.get(monthKey);
